@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AquaGuard — Smart Water Leakage Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  /* ─────── CSS Reset & Variables ─────── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #070b10;
+    --surface:   #0d1520;
+    --surface2:  #111d2e;
+    --border:    rgba(0,200,255,0.10);
+    --border2:   rgba(0,200,255,0.20);
+    --cyan:      #00c8ff;
+    --cyan-dim:  rgba(0,200,255,0.15);
+    --green:     #00e5a0;
+    --green-dim: rgba(0,229,160,0.12);
+    --red:       #ff3d5a;
+    --red-dim:   rgba(255,61,90,0.12);
+    --amber:     #ffb340;
+    --text:      #e2eaf5;
+    --muted:     #5a7a9a;
+    --font-head: 'Syne', sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-head);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ─────── Background Grid ─────── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,200,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,200,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ─────── Header ─────── */
+  header {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 40px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(7,11,16,0.85);
+    backdrop-filter: blur(12px);
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .logo-icon {
+    width: 38px; height: 38px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #00c8ff 0%, #0075ff 100%);
+    display: grid; place-items: center;
+    font-size: 18px;
+    box-shadow: 0 0 20px rgba(0,200,255,0.4);
+  }
+
+  .logo-text { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; }
+  .logo-sub  { font-size: 11px; color: var(--muted); font-family: var(--font-mono); letter-spacing: 1.5px; text-transform: uppercase; margin-top: 1px; }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .status-pill {
+    display: flex; align-items: center; gap: 7px;
+    padding: 6px 14px;
+    border-radius: 20px;
+    border: 1px solid var(--border2);
+    background: var(--surface);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--green);
+    letter-spacing: 0.5px;
+  }
+
+  .pulse-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--green);
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%,100% { opacity:1; box-shadow: 0 0 0 0 rgba(0,229,160,0.4); }
+    50%      { opacity:.7; box-shadow: 0 0 0 5px rgba(0,229,160,0); }
+  }
+
+  .model-badge {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--muted);
+    padding: 5px 10px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+  }
+
+  /* ─────── Main Layout ─────── */
+  main {
+    position: relative;
+    z-index: 1;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 40px 40px 80px;
+    display: grid;
+    grid-template-columns: 420px 1fr;
+    gap: 28px;
+    align-items: start;
+  }
+
+  /* ─────── Cards ─────── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    transition: border-color 0.3s;
+  }
+  .card:hover { border-color: var(--border2); }
+
+  .card-header {
+    padding: 20px 24px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .card-icon {
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    display: grid; place-items: center;
+    font-size: 14px;
+    background: var(--cyan-dim);
+    border: 1px solid var(--border2);
+    flex-shrink: 0;
+  }
+
+  .card-title {
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: var(--cyan);
+  }
+
+  .card-body { padding: 24px; }
+
+  /* ─────── Input Form ─────── */
+  .sensor-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .field-group { display: flex; flex-direction: column; gap: 6px; }
+
+  .field-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .field-unit {
+    color: var(--cyan);
+    font-size: 9px;
+    background: var(--cyan-dim);
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+
+  .field-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .field-icon {
+    position: absolute;
+    left: 12px;
+    font-size: 14px;
+    pointer-events: none;
+  }
+
+  input[type="number"] {
+    width: 100%;
+    padding: 11px 14px 11px 38px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 400;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    -moz-appearance: textfield;
+  }
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; }
+  input[type="number"]:focus {
+    border-color: var(--cyan);
+    box-shadow: 0 0 0 3px rgba(0,200,255,0.1);
+  }
+  input[type="number"].danger:focus {
+    border-color: var(--red);
+    box-shadow: 0 0 0 3px rgba(255,61,90,0.1);
+  }
+
+  /* ─────── Preset Buttons ─────── */
+  .preset-row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .preset-btn {
+    flex: 1;
+    padding: 8px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.5px;
+  }
+  .preset-btn:hover { border-color: var(--border2); color: var(--text); }
+  .preset-btn.normal:hover { border-color: var(--green); color: var(--green); background: var(--green-dim); }
+  .preset-btn.leak:hover   { border-color: var(--red);   color: var(--red);   background: var(--red-dim); }
+
+  /* ─────── Run Button ─────── */
+  .run-btn {
+    width: 100%;
+    padding: 14px;
+    margin-top: 8px;
+    border-radius: 10px;
+    border: none;
+    background: linear-gradient(135deg, #00c8ff 0%, #0075ff 100%);
+    color: #fff;
+    font-family: var(--font-head);
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    box-shadow: 0 4px 20px rgba(0,120,255,0.35);
+  }
+  .run-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 28px rgba(0,120,255,0.5);
+  }
+  .run-btn:active:not(:disabled) { transform: translateY(0); }
+  .run-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  /* ─────── Spinner ─────── */
+  .spinner {
+    width: 16px; height: 16px;
+    border: 2px solid rgba(255,255,255,0.3);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    display: none;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading .spinner { display: block; }
+  .loading .btn-text { display: none; }
+
+  /* ─────── Right Column ─────── */
+  .right-col {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  /* ─────── Result Panel ─────── */
+  #result-panel {
+    display: none;
+    animation: slideIn 0.4s cubic-bezier(0.16,1,0.3,1);
+  }
+  @keyframes slideIn {
+    from { opacity:0; transform: translateY(16px); }
+    to   { opacity:1; transform: translateY(0); }
+  }
+
+  .result-hero {
+    padding: 28px 28px 20px;
+    display: flex;
+    align-items: flex-start;
+    gap: 20px;
+  }
+
+  .result-badge {
+    width: 56px; height: 56px;
+    border-radius: 14px;
+    display: grid; place-items: center;
+    font-size: 24px;
+    flex-shrink: 0;
+    transition: all 0.3s;
+  }
+  .result-badge.safe   { background: var(--green-dim); border: 1px solid rgba(0,229,160,0.3); }
+  .result-badge.danger { background: var(--red-dim);   border: 1px solid rgba(255,61,90,0.3); }
+
+  .result-label {
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -1px;
+    line-height: 1;
+  }
+  .result-label.safe   { color: var(--green); }
+  .result-label.danger { color: var(--red); }
+
+  .result-sublabel {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 4px;
+    letter-spacing: 0.5px;
+  }
+
+  .result-message {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 8px;
+    line-height: 1.6;
+    font-family: var(--font-mono);
+  }
+
+  /* ─────── Probability Bar ─────── */
+  .prob-section {
+    padding: 0 28px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .prob-label-row {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .prob-bar-track {
+    height: 8px;
+    background: var(--surface2);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .prob-bar-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.8s cubic-bezier(0.16,1,0.3,1);
+    width: 0%;
+  }
+  .prob-bar-fill.safe   { background: linear-gradient(90deg, var(--green), #00ff99); }
+  .prob-bar-fill.danger { background: linear-gradient(90deg, var(--amber), var(--red)); }
+
+  /* ─────── Metric Tiles ─────── */
+  .metric-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border-top: 1px solid var(--border);
+  }
+
+  .metric-tile {
+    padding: 16px;
+    background: var(--surface);
+    text-align: center;
+  }
+
+  .metric-val {
+    font-size: 20px;
+    font-weight: 800;
+    font-family: var(--font-mono);
+    letter-spacing: -0.5px;
+  }
+  .metric-val.safe   { color: var(--green); }
+  .metric-val.danger { color: var(--red); }
+  .metric-val.amber  { color: var(--amber); }
+
+  .metric-key {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-top: 3px;
+  }
+
+  /* ─────── Chart Card ─────── */
+  #chart-panel { display: none; }
+  .chart-wrap  { padding: 20px; height: 260px; }
+
+  /* ─────── Stats Card ─────── */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .stat-box {
+    padding: 16px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  .stat-val {
+    font-size: 22px;
+    font-weight: 800;
+    font-family: var(--font-mono);
+    color: var(--cyan);
+  }
+
+  .stat-lbl {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-top: 3px;
+  }
+
+  /* ─────── Feature Importance Bar ─────── */
+  .importance-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .imp-row {
+    display: grid;
+    grid-template-columns: 100px 1fr 42px;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .imp-name {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .imp-track {
+    height: 5px;
+    background: var(--surface2);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .imp-fill {
+    height: 100%;
+    border-radius: 3px;
+    background: linear-gradient(90deg, var(--cyan), #0075ff);
+    transition: width 1s cubic-bezier(0.16,1,0.3,1);
+  }
+
+  .imp-pct {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--cyan);
+    text-align: right;
+  }
+
+  /* ─────── Error toast ─────── */
+  #error-toast {
+    display: none;
+    background: var(--red-dim);
+    border: 1px solid rgba(255,61,90,0.3);
+    border-radius: 10px;
+    padding: 14px 18px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--red);
+    animation: slideIn 0.3s ease;
+  }
+
+  /* ─────── Responsive ─────── */
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; padding: 24px 20px 60px; }
+    header { padding: 16px 20px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════ HEADER ═══════════════════ -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">💧</div>
+    <div>
+      <div class="logo-text">AquaGuard</div>
+      <div class="logo-sub">Smart Leakage Monitor</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="status-pill">
+      <div class="pulse-dot"></div>
+      API CONNECTED
+    </div>
+    <div class="model-badge">RandomForest v1.0</div>
+  </div>
+</header>
+
+<!-- ═══════════════════ MAIN ═══════════════════ -->
+<main>
+
+  <!-- ──── LEFT: Input Form ──── -->
+  <div style="display:flex;flex-direction:column;gap:24px;">
+
+    <!-- Sensor Input Card -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-icon">🔬</div>
+        <div>
+          <div class="card-title">Sensor Readings</div>
+        </div>
+      </div>
+      <div class="card-body">
+        <!-- Presets -->
+        <div class="preset-row" style="margin-bottom:18px;">
+          <button class="preset-btn normal" onclick="loadPreset('normal')">▶ Load Normal</button>
+          <button class="preset-btn leak"   onclick="loadPreset('leak')">⚠ Load Leak</button>
+          <button class="preset-btn"        onclick="loadPreset('clear')">✕ Clear</button>
+        </div>
+
+        <div class="sensor-grid">
+          <!-- Pressure -->
+          <div class="field-group">
+            <label class="field-label">
+              Pressure
+              <span class="field-unit">PSI</span>
+            </label>
+            <div class="field-wrapper">
+              <span class="field-icon">⬡</span>
+              <input type="number" id="Pressure"    placeholder="e.g. 60.1"   step="0.01" />
+            </div>
+          </div>
+          <!-- Flow Rate -->
+          <div class="field-group">
+            <label class="field-label">
+              Flow Rate
+              <span class="field-unit">L/min</span>
+            </label>
+            <div class="field-wrapper">
+              <span class="field-icon">〜</span>
+              <input type="number" id="Flow_Rate"   placeholder="e.g. 79.7"   step="0.01" />
+            </div>
+          </div>
+          <!-- Temperature -->
+          <div class="field-group">
+            <label class="field-label">
+              Temperature
+              <span class="field-unit">°C</span>
+            </label>
+            <div class="field-wrapper">
+              <span class="field-icon">🌡</span>
+              <input type="number" id="Temperature" placeholder="e.g. 100.0"  step="0.01" />
+            </div>
+          </div>
+          <!-- Vibration -->
+          <div class="field-group">
+            <label class="field-label">
+              Vibration
+              <span class="field-unit">mm/s</span>
+            </label>
+            <div class="field-wrapper">
+              <span class="field-icon">〰</span>
+              <input type="number" id="Vibration"   placeholder="e.g. 3.01"   step="0.001" />
+            </div>
+          </div>
+          <!-- RPM -->
+          <div class="field-group">
+            <label class="field-label">
+              RPM
+              <span class="field-unit">rev/min</span>
+            </label>
+            <div class="field-wrapper">
+              <span class="field-icon">↻</span>
+              <input type="number" id="RPM"         placeholder="e.g. 1994"   step="1" />
+            </div>
+          </div>
+        </div>
+
+        <button class="run-btn" id="run-btn" onclick="runDiagnostic()">
+          <div class="spinner" id="spinner"></div>
+          <span class="btn-text" id="btn-text">⚡ Run Diagnostic</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Model Performance Card -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-icon">📊</div>
+        <div><div class="card-title">Model Performance</div></div>
+      </div>
+      <div class="card-body">
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-val">100%</div>
+            <div class="stat-lbl">Accuracy</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val">1.000</div>
+            <div class="stat-lbl">F1-Score</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val">1.000</div>
+            <div class="stat-lbl">Precision</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val">1.000</div>
+            <div class="stat-lbl">ROC-AUC</div>
+          </div>
+        </div>
+        <div style="margin-top:20px;">
+          <div class="card-title" style="font-size:10px;margin-bottom:14px;">Feature Importances</div>
+          <div class="importance-list">
+            <div class="imp-row">
+              <span class="imp-name">Flow Rate</span>
+              <div class="imp-track"><div class="imp-fill" style="width:51.6%"></div></div>
+              <span class="imp-pct">51.6%</span>
+            </div>
+            <div class="imp-row">
+              <span class="imp-name">Pressure</span>
+              <div class="imp-track"><div class="imp-fill" style="width:46.6%"></div></div>
+              <span class="imp-pct">46.6%</span>
+            </div>
+            <div class="imp-row">
+              <span class="imp-name">Temperature</span>
+              <div class="imp-track"><div class="imp-fill" style="width:6.8%"></div></div>
+              <span class="imp-pct">0.7%</span>
+            </div>
+            <div class="imp-row">
+              <span class="imp-name">Vibration</span>
+              <div class="imp-track"><div class="imp-fill" style="width:5.5%"></div></div>
+              <span class="imp-pct">0.6%</span>
+            </div>
+            <div class="imp-row">
+              <span class="imp-name">RPM</span>
+              <div class="imp-track"><div class="imp-fill" style="width:5.5%"></div></div>
+              <span class="imp-pct">0.6%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ──── RIGHT: Results ──── -->
+  <div class="right-col">
+
+    <!-- Error toast -->
+    <div id="error-toast"></div>
+
+    <!-- Result Panel -->
+    <div class="card" id="result-panel">
+      <div class="result-hero">
+        <div class="result-badge" id="res-badge">❓</div>
+        <div style="flex:1;">
+          <div class="result-label" id="res-label">—</div>
+          <div class="result-sublabel" id="res-sublabel">—</div>
+          <div class="result-message" id="res-message">—</div>
+        </div>
+      </div>
+
+      <div class="prob-section">
+        <div class="prob-label-row">
+          <span>LEAK PROBABILITY</span>
+          <span id="res-pct">—</span>
+        </div>
+        <div class="prob-bar-track">
+          <div class="prob-bar-fill" id="prob-fill"></div>
+        </div>
+      </div>
+
+      <div class="metric-row">
+        <div class="metric-tile">
+          <div class="metric-val" id="m-leak">—%</div>
+          <div class="metric-key">Leak Prob</div>
+        </div>
+        <div class="metric-tile">
+          <div class="metric-val" id="m-safe">—%</div>
+          <div class="metric-key">Safe Prob</div>
+        </div>
+        <div class="metric-tile">
+          <div class="metric-val" id="m-risk">—</div>
+          <div class="metric-key">Risk Tier</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Chart Panel -->
+    <div class="card" id="chart-panel">
+      <div class="card-header">
+        <div class="card-icon">📈</div>
+        <div><div class="card-title">Sensor vs Baseline Comparison</div></div>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="sensorChart"></canvas>
+      </div>
+    </div>
+
+    <!-- Welcome placeholder -->
+    <div id="welcome-card" class="card">
+      <div class="card-body" style="padding:40px 32px;text-align:center;">
+        <div style="font-size:48px;margin-bottom:16px;opacity:0.4;">💧</div>
+        <div style="font-size:16px;font-weight:700;color:var(--muted);margin-bottom:8px;">Awaiting Sensor Data</div>
+        <div style="font-family:var(--font-mono);font-size:11px;color:var(--muted);line-height:1.8;max-width:320px;margin:0 auto;">
+          Enter your 5 sensor readings and click<br/>
+          <span style="color:var(--cyan);">Run Diagnostic</span> to analyse pipeline health.
+          <br/><br/>
+          Use the preset buttons to quickly load<br/>typical normal or leak scenarios.
+        </div>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<script>
+// ──────────────────────────────────────────
+// CONFIG
+// ──────────────────────────────────────────
+const API_BASE  = "http://localhost:5000";
+const FEATURES  = ["Pressure","Flow_Rate","Temperature","Vibration","RPM"];
+const BASELINES = {
+  Pressure: 60.06, Flow_Rate: 79.85,
+  Temperature: 100.05, Vibration: 3.01, RPM: 1994.49
+};
+
+// Typical leak scenario values
+const PRESETS = {
+  normal: { Pressure:60.1, Flow_Rate:79.7,  Temperature:100.0, Vibration:3.01, RPM:1994 },
+  leak:   { Pressure:44.5, Flow_Rate:129.3, Temperature:100.2, Vibration:3.02, RPM:1997 },
+  clear:  { Pressure:'',   Flow_Rate:'',    Temperature:'',    Vibration:'',   RPM:'' }
+};
+
+let chartInstance = null;
+
+// ──────────────────────────────────────────
+// PRESETS
+// ──────────────────────────────────────────
+function loadPreset(name) {
+  const p = PRESETS[name];
+  FEATURES.forEach(f => {
+    const el = document.getElementById(f);
+    if (el) el.value = p[f] !== undefined ? p[f] : '';
+  });
+}
+
+// ──────────────────────────────────────────
+// MAIN DIAGNOSTIC
+// ──────────────────────────────────────────
+async function runDiagnostic() {
+  hideError();
+
+  // Collect + validate inputs
+  const payload = {};
+  for (const f of FEATURES) {
+    const val = document.getElementById(f).value.trim();
+    if (val === '') { showError(`Field "${f.replace('_',' ')}" is required.`); return; }
+    const num = parseFloat(val);
+    if (isNaN(num)) { showError(`"${f.replace('_',' ')}" must be a valid number.`); return; }
+    payload[f] = num;
+  }
+
+  // Loading state
+  const btn = document.getElementById('run-btn');
+  btn.disabled = true;
+  btn.classList.add('loading');
+
+  try {
+    const res  = await fetch(`${API_BASE}/predict`, {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify(payload)
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `HTTP ${res.status}`);
+    }
+
+    const data = await res.json();
+
+    if (!data.success) throw new Error(data.error || 'Unknown API error.');
+
+    renderResult(data, payload);
+
+  } catch (e) {
+    if (e.message.includes('fetch') || e.message.includes('Failed')) {
+      showError('Cannot reach AquaGuard API. Make sure app.py is running on port 5000.');
+    } else {
+      showError(e.message);
+    }
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove('loading');
+  }
+}
+
+// ──────────────────────────────────────────
+// RENDER RESULT
+// ──────────────────────────────────────────
+function renderResult(data, inputVals) {
+  const isLeak = data.prediction === 1;
+  const cls    = isLeak ? 'danger' : 'safe';
+
+  // Show panels
+  document.getElementById('welcome-card').style.display = 'none';
+  const panel = document.getElementById('result-panel');
+  panel.style.display = 'block';
+  void panel.offsetWidth; // trigger reflow for animation
+
+  // Badge & label
+  const badge = document.getElementById('res-badge');
+  badge.textContent = isLeak ? '⚠️' : '✅';
+  badge.className   = `result-badge ${cls}`;
+
+  const label = document.getElementById('res-label');
+  label.textContent = data.label;
+  label.className   = `result-label ${cls}`;
+
+  document.getElementById('res-sublabel').textContent =
+    `Risk Tier: ${data.risk_tier}  ·  ${new Date(data.timestamp).toLocaleTimeString()}`;
+  document.getElementById('res-message').textContent = data.message;
+
+  // Probability bar
+  const pct   = data.leak_probability;
+  const fill  = document.getElementById('prob-fill');
+  fill.className = `prob-bar-fill ${cls}`;
+  // Animate after small delay
+  setTimeout(() => { fill.style.width = `${pct}%`; }, 60);
+  document.getElementById('res-pct').textContent = `${pct}%`;
+
+  // Metric tiles
+  const leakEl = document.getElementById('m-leak');
+  const safeEl = document.getElementById('m-safe');
+  const riskEl = document.getElementById('m-risk');
+
+  leakEl.textContent = `${data.leak_probability}%`;
+  leakEl.className   = `metric-val ${isLeak ? 'danger' : 'safe'}`;
+
+  safeEl.textContent = `${data.safe_probability}%`;
+  safeEl.className   = 'metric-val safe';
+
+  riskEl.textContent = data.risk_tier;
+  riskEl.className   = `metric-val ${
+    data.risk_tier === 'CRITICAL' ? 'danger' :
+    data.risk_tier === 'HIGH'     ? 'danger' :
+    data.risk_tier === 'MODERATE' ? 'amber'  : 'safe'
+  }`;
+
+  // Chart
+  renderChart(inputVals, data.baselines || BASELINES, isLeak);
+}
+
+// ──────────────────────────────────────────
+// CHART
+// ──────────────────────────────────────────
+function renderChart(inputVals, baselines, isLeak) {
+  document.getElementById('chart-panel').style.display = 'block';
+
+  const labels      = ['Pressure','Flow Rate','Temp','Vibration','RPM'];
+  const featureKeys = ['Pressure','Flow_Rate','Temperature','Vibration','RPM'];
+
+  // Normalise to % of baseline for fair comparison
+  const inputNorm    = featureKeys.map(f => ((inputVals[f] / baselines[f]) * 100).toFixed(1));
+  const baselineNorm = featureKeys.map(() => 100);
+
+  if (chartInstance) { chartInstance.destroy(); }
+
+  const ctx = document.getElementById('sensorChart').getContext('2d');
+
+  const accentColor = isLeak
+    ? 'rgba(255, 61, 90, 0.85)'
+    : 'rgba(0, 229, 160, 0.85)';
+  const accentBorder = isLeak ? '#ff3d5a' : '#00e5a0';
+
+  chartInstance = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Your Reading (% of baseline)',
+          data:  inputNorm,
+          backgroundColor: accentColor,
+          borderColor:     accentBorder,
+          borderWidth: 1.5,
+          borderRadius: 5,
+        },
+        {
+          label: 'Normal Baseline (100%)',
+          data:  baselineNorm,
+          backgroundColor: 'rgba(0,200,255,0.1)',
+          borderColor:     'rgba(0,200,255,0.4)',
+          borderWidth: 1.5,
+          borderRadius: 5,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 700, easing: 'easeOutQuart' },
+      plugins: {
+        legend: {
+          labels: {
+            color: '#5a7a9a',
+            font: { family: "'JetBrains Mono'", size: 10 },
+            boxWidth: 10,
+          }
+        },
+        tooltip: {
+          backgroundColor: '#0d1520',
+          borderColor: 'rgba(0,200,255,0.2)',
+          borderWidth: 1,
+          titleColor: '#e2eaf5',
+          bodyColor:  '#5a7a9a',
+          titleFont:  { family: "'JetBrains Mono'", size: 11 },
+          bodyFont:   { family: "'JetBrains Mono'", size: 10 },
+          callbacks: {
+            label: ctx => ` ${ctx.dataset.label}: ${ctx.parsed.y}%`
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: '#5a7a9a', font: { family: "'JetBrains Mono'", size: 10 } },
+          grid:  { color: 'rgba(0,200,255,0.05)' },
+          border:{ color: 'rgba(0,200,255,0.1)' }
+        },
+        y: {
+          ticks: {
+            color: '#5a7a9a',
+            font:  { family: "'JetBrains Mono'", size: 10 },
+            callback: v => `${v}%`
+          },
+          grid:  { color: 'rgba(0,200,255,0.05)' },
+          border:{ color: 'rgba(0,200,255,0.1)' }
+        }
+      }
+    }
+  });
+}
+
+// ──────────────────────────────────────────
+// ERROR HANDLING
+// ──────────────────────────────────────────
+function showError(msg) {
+  const t = document.getElementById('error-toast');
+  t.textContent = `⚠ ${msg}`;
+  t.style.display = 'block';
+}
+function hideError() {
+  document.getElementById('error-toast').style.display = 'none';
+}
+
+// Allow Enter key to trigger diagnostic
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter') runDiagnostic();
+});
+</script>
+</body>
+</html>
